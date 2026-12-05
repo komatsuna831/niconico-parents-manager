@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ニコニコ親作品管理</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="favicon.png" type="image/svg+xml">
+</head>
+<body data-theme="light">
+
+  <!-- 右上端固定：同じ位置のクリックで使用素材リスト（右ペイン）を開閉 -->
+  <button type="button" id="btn-toggle-right-pane" class="right-pane-toggle-btn" aria-expanded="true">
+    閉じる
+  </button>
+
+  <div id="app-layout" class="app-layout">
+
+    <!-- ======================================================================
+         左ペイン：ナビゲーション・検索/絞り込み・ストレージ容量ゲージ
+         ====================================================================== -->
+    <aside class="pane pane-left">
+      <div class="pane-header app-header">ニコニコ親作品管理</div>
+
+      <div class="left-scroll">
+        <nav aria-label="メインメニュー">
+          <p class="section-title">メニュー</p>
+          <ul class="nav-list" id="nav-list">
+            <li class="nav-item">
+              <button type="button" class="nav-btn is-active" data-view="materials">
+                <span>素材一覧</span>
+              </button>
+            </li>
+            <li class="nav-item">
+              <button type="button" class="nav-btn" data-view="presets">
+                <span>プリセット一覧</span>
+              </button>
+            </li>
+            <li class="nav-item">
+              <button type="button" class="nav-btn" data-view="histories">
+                <span>出力履歴</span>
+              </button>
+            </li>
+            <li class="nav-item">
+              <button type="button" class="nav-btn" data-view="settings">
+                <span>設定</span>
+              </button>
+            </li>
+          </ul>
+        </nav>
+
+        <!-- 検索・絞り込みパネル -->
+        <section aria-label="検索・絞り込み">
+          <div class="section-header-row">
+            <p class="section-title">検索・絞り込み</p>
+            <button type="button" id="btn-reset-filters" class="btn btn-sm">リセット</button>
+          </div>
+          <div class="filter-box">
+            <label>
+              カテゴリ選択
+              <select id="filter-category">
+                <option value="">すべてのカテゴリ</option>
+              </select>
+            </label>
+            <label>
+              タグ絞り込み
+              <input type="text" id="filter-tag" placeholder='スペース区切りAND ("完全一致")'>
+              <span class="filter-hint">例: 戦闘 "BGM"（Enterで検索）</span>
+            </label>
+            <label>
+              フリーワード（AND / OR / NOT）
+              <input type="text" id="filter-keyword" placeholder="ID・タイトル・作者...">
+              <span class="filter-hint">空白=AND / OR・|=OR / -語=除外（Enterで検索）</span>
+            </label>
+            <button type="button" id="btn-apply-filters" class="btn btn-primary btn-sm filter-submit-btn">検索</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- ストレージ容量ゲージ -->
+      <div class="storage-footer">
+        <div class="gauge-header">
+          <span>ストレージ使用量</span>
+          <span id="storage-usage-text">0%（0.00MB / 5.0MB）</span>
+        </div>
+        <div class="gauge-track" title="緑: 0-69% / 黄: 70-89% / 赤: 90-100%">
+          <div id="storage-gauge-fill" class="gauge-fill"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ======================================================================
+         中央ペイン：共通ヘッダ帯＋スクロール可能なメインコンテンツ
+         ====================================================================== -->
+    <main class="pane pane-center">
+      <header class="pane-header center-header">
+        <h1 id="center-header-title" class="center-header-title">素材一覧</h1>
+      </header>
+
+      <div class="center-scroll">
+
+        <!-- [ビュー1] 素材一覧 -->
+        <div id="view-materials" class="center-view is-active">
+
+          <!-- 新規登録パネル（常設・2段＋折りたたみ） -->
+          <section class="card" aria-label="新規素材登録">
+            <form id="register-form" novalidate>
+              <!-- 1段目：生の入力欄 -->
+              <div class="register-row">
+                <label for="reg-raw-input">URL / ファイル名</label>
+                <input type="text" id="reg-raw-input" placeholder="例: https://www.nicovideo.jp/watch/sm12345 や nc67890_bgm.mp3">
+              </div>
+
+              <!-- 2段目：ID確認欄＋登録ボタン -->
+              <div class="register-row">
+                <label for="reg-id-input">ID確認（必須）</label>
+                <input type="text" id="reg-id-input" class="input-id-confirm" placeholder="例: sm12345" required>
+                <button type="submit" class="btn btn-primary">登録</button>
+                <span class="helper-text">※自動抽出結果を目視確認・手修正可能（空白不可）</span>
+              </div>
+
+              <!-- 3段目以降：折りたたみ可能な詳細項目 -->
+              <details id="register-details" class="register-details" open>
+                <summary>詳細項目を折りたたむ / 展開する</summary>
+                <div class="form-grid">
+                  <div class="form-field">
+                    <label for="reg-title">タイトル（必須）</label>
+                    <input type="text" id="reg-title" placeholder="素材名・作品名" required>
+                  </div>
+                  <div class="form-field">
+                    <label for="reg-author">作者</label>
+                    <input type="text" id="reg-author" placeholder="作者名">
+                  </div>
+                  <div class="form-field">
+                    <label for="reg-category">カテゴリ</label>
+                    <select id="reg-category"></select>
+                  </div>
+                  <div class="form-field">
+                    <label for="reg-tags">タグ（カンマ区切り）</label>
+                    <input type="text" id="reg-tags" placeholder="例: 戦闘, ループ">
+                  </div>
+                  <div class="form-field">
+                    <label for="reg-scope">利用範囲</label>
+                    <select id="reg-scope">
+                      <option value="">未設定</option>
+                      <option value="unlimited">どこでも</option>
+                      <option value="internet">インターネット全般</option>
+                      <option value="niconico">ニコニコ関連のみ</option>
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label for="reg-commercial">収益化(個人)</label>
+                    <select id="reg-commercial">
+                      <option value="">未設定</option>
+                      <option value="allowed">可</option>
+                      <option value="disallowed">不可</option>
+                    </select>
+                  </div>
+                  <div class="form-field full-width">
+                    <label for="reg-memo">メモ（改行可）</label>
+                    <textarea id="reg-memo" class="memo-textarea" rows="2" placeholder="クレジット表記条件や利用上の注意点など"></textarea>
+                  </div>
+                </div>
+              </details>
+            </form>
+          </section>
+
+          <!-- 操作バー -->
+          <section class="card toolbar" aria-label="一覧操作バー">
+            <div class="toolbar-group">
+              <label class="toolbar-label">
+                並び順:
+                <select id="sort-order" class="select-inline">
+                  <option value="desc">登録日：新しい順</option>
+                  <option value="asc">登録日：古い順</option>
+                </select>
+              </label>
+
+              <label class="toggle-label">
+                <input type="checkbox" id="toggle-hide-unavailable">
+                公開終了を非表示
+              </label>
+            </div>
+
+            <div class="toolbar-group">
+              <span id="material-count-label" class="helper-text">全 0 件</span>
+            </div>
+          </section>
+
+          <!-- 一括操作バー（1件以上選択時のみ展開表示） -->
+          <section id="bulk-action-bar" class="card bulk-bar" aria-label="一括操作バー" hidden>
+            <div class="bulk-bar-row">
+              <div class="bulk-bar-summary">
+                <strong id="bulk-selected-count">0件選択中</strong>
+                <button type="button" id="btn-bulk-clear-selection" class="btn btn-sm">選択解除</button>
+              </div>
+              <div class="bulk-bar-actions">
+                <button type="button" id="btn-bulk-add-active" class="btn btn-sm btn-primary">使用素材リストへ追加</button>
+                <button type="button" id="btn-bulk-clear-memo" class="btn btn-sm btn-muted">メモを一括削除</button>
+                <button type="button" id="btn-bulk-delete" class="btn btn-sm btn-danger">一括削除</button>
+              </div>
+            </div>
+            <div class="bulk-bar-row bulk-bar-inputs">
+              <div class="bulk-inline-group">
+                <input type="text" id="bulk-tag-input" class="bulk-input" placeholder="追加タグ（カンマ区切り）">
+                <button type="button" id="btn-bulk-add-tags" class="btn btn-sm">タグ一括登録</button>
+              </div>
+              <div class="bulk-inline-group">
+                <select id="bulk-category-select" class="bulk-select"></select>
+                <button type="button" id="btn-bulk-change-category" class="btn btn-sm">カテゴリ一括変更</button>
+              </div>
+            </div>
+            <!-- プリセット新規作成・既存追加 -->
+            <div class="bulk-bar-row bulk-bar-inputs">
+              <div class="bulk-inline-group">
+                <input type="text" id="bulk-preset-name" class="bulk-input" placeholder="新規プリセット名">
+                <button type="button" id="btn-bulk-create-preset" class="btn btn-sm">新規プリセット作成</button>
+              </div>
+              <div class="bulk-inline-group">
+                <select id="bulk-preset-select" class="bulk-select"></select>
+                <button type="button" id="btn-bulk-add-preset" class="btn btn-sm">既存プリセットへ追加</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 素材一覧テーブル -->
+          <section class="table-wrapper" aria-label="素材一覧テーブル">
+            <table class="material-table">
+              <thead>
+                <tr>
+                  <th class="col-check">
+                    <input type="checkbox" id="check-select-all" title="表示中の素材を全選択 / 全解除">
+                  </th>
+                  <th>ID</th>
+                  <th>タイトル</th>
+                  <th>作者</th>
+                  <th>カテゴリ</th>
+                  <th class="col-tags">タグ</th>
+                  <th class="col-compact-hide">利用範囲</th>
+                  <th class="col-compact-hide">収益化(個人)</th>
+                  <th class="col-memo">メモ</th>
+                  <th>操作</th>
+                  <th class="col-add">＋</th>
+                  <!-- 右ペイン非表示（拡張）時のみ表示される管理列（公開終了／削除） -->
+                  <th class="col-compact-hide col-manage">管理</th>
+                </tr>
+              </thead>
+              <tbody id="material-table-body">
+                <!-- app.js により動的描画 -->
+              </tbody>
+            </table>
+          </section>
+        </div>
+
+        <!-- [ビュー2] プリセット一覧・詳細 -->
+        <div id="view-presets" class="center-view">
+          <section class="card" aria-label="プリセット一覧">
+            <div class="section-header-block">
+              <h2>プリセット一覧</h2>
+              <p class="helper-text">素材一覧でチェック選択した素材から、新規作成・既存追加ができます。</p>
+            </div>
+            <div id="preset-list-container" class="preset-list">
+              <!-- app.js により動的描画 -->
+            </div>
+          </section>
+
+          <!-- プリセット詳細（選択中プリセットがある場合のみ表示） -->
+          <section id="preset-detail-section" class="card" aria-label="プリセット詳細" hidden>
+            <div class="preset-detail-header">
+              <form id="preset-rename-form" class="preset-rename-form" novalidate>
+                <label for="preset-detail-name-input">プリセット名:</label>
+                <input type="text" id="preset-detail-name-input" required>
+                <button type="submit" class="btn btn-sm btn-primary">名前を変更</button>
+              </form>
+              <div class="preset-detail-actions">
+                <button type="button" id="btn-preset-apply-all" class="btn btn-sm btn-primary">すべて使用素材リストへ追加</button>
+                <button type="button" id="btn-preset-apply-selected" class="btn btn-sm">選択した素材を追加</button>
+                <button type="button" id="btn-preset-close-detail" class="btn btn-sm">詳細を閉じる</button>
+              </div>
+            </div>
+
+            <div class="table-wrapper">
+              <table class="material-table">
+                <thead>
+                  <tr>
+                    <th class="col-check">
+                      <input type="checkbox" id="check-preset-select-all" title="プリセット内を全選択 / 全解除">
+                    </th>
+                    <th>ID</th>
+                    <th>タイトル</th>
+                    <th>作者</th>
+                    <th>カテゴリ</th>
+                    <th class="col-tags">タグ</th>
+                    <th class="col-memo">メモ</th>
+                    <th>操作</th>
+                    <th class="col-add">＋</th>
+                  </tr>
+                </thead>
+                <tbody id="preset-detail-table-body">
+                  <!-- app.js により動的描画 -->
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <!-- [ビュー3] 出力履歴 -->
+        <div id="view-histories" class="center-view">
+          <section class="card" aria-label="出力履歴">
+            <div class="history-header-row">
+              <div>
+                <h2>出力履歴</h2>
+                <p class="helper-text">
+                  IDコピー実行時の使用素材リストを自動保存します（再呼び出し時は現在の使用素材リストへ追加マージされます）。
+                </p>
+              </div>
+              <button type="button" id="btn-clear-all-histories" class="btn btn-sm btn-danger">履歴をすべて削除</button>
+            </div>
+            <div id="history-list-container" class="history-list">
+              <!-- app.js により動的描画 -->
+            </div>
+          </section>
+        </div>
+
+        <!-- [ビュー4] 設定（カテゴリ管理・動作/表示設定・データ管理） -->
+        <div id="view-settings" class="center-view">
+
+          <!-- 1. 動作・表示設定 -->
+          <section class="card settings-section" aria-label="動作・表示設定">
+            <div class="settings-section-header">
+              <h2>動作・表示設定</h2>
+              <p class="helper-text">変更内容は即座に保存・反映されます。</p>
+            </div>
+
+            <div class="settings-grid">
+              <div class="settings-item">
+                <label for="setting-theme">テーマ</label>
+                <select id="setting-theme">
+                  <option value="light">ライトテーマ</option>
+                  <option value="dark">ダークテーマ</option>
+                </select>
+              </div>
+
+              <div class="settings-item">
+                <label for="setting-enter-to-save">保存キー</label>
+                <select id="setting-enter-to-save">
+                  <option value="true">Enter で保存（Shift+Enterで改行）</option>
+                  <option value="false">Ctrl+Enter で保存（Enterで改行）</option>
+                </select>
+              </div>
+
+              <div class="settings-item">
+                <label for="setting-unavailable-policy">公開終了素材のコピー時ポリシ</label>
+                <select id="setting-unavailable-policy">
+                  <option value="warn">警告を表示して含める</option>
+                  <option value="exclude">出力・コピーから自動除外する</option>
+                </select>
+              </div>
+
+              <div class="settings-item">
+                <label for="setting-history-limit">出力履歴の保存上限（1〜100件）</label>
+                <input type="number" id="setting-history-limit" min="1" max="100" step="1">
+              </div>
+
+              <div class="settings-item settings-item-full">
+                <label class="toggle-label">
+                  <input type="checkbox" id="setting-default-collapsed">
+                  起動時、新規素材登録の詳細項目を折りたたんだ状態にする
+                </label>
+              </div>
+
+              <div class="settings-item settings-item-full">
+                <label class="toggle-label">
+                  <input type="checkbox" id="setting-hide-unavailable-default">
+                  起動時、「公開終了を非表示」をデフォルトでONにする
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <!-- 2. カテゴリ管理・配色設定 -->
+          <section class="card settings-section" aria-label="カテゴリ管理">
+            <div class="settings-section-header">
+              <h2>カテゴリ管理・配色設定</h2>
+              <p class="helper-text">
+                カテゴリの追加・削除およびバッジ・行背景色の変更を行えます。素材が1件以上紐づいているカテゴリは削除できません。
+              </p>
+            </div>
+
+            <form id="category-add-form" class="category-add-form" novalidate>
+              <input type="text" id="settings-new-category" placeholder="新しいカテゴリ名を入力..." required>
+              <button type="submit" class="btn btn-primary">カテゴリを追加</button>
+            </form>
+
+            <div class="table-wrapper category-table-wrapper">
+              <table class="category-table">
+                <thead>
+                  <tr>
+                    <th>カテゴリ</th>
+                    <th class="col-cat-color">配色</th>
+                    <th class="col-cat-count">登録件数</th>
+                    <th class="col-cat-actions">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="category-list-body">
+                  <!-- app.js により動的描画 -->
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- 3. データ管理（エクスポート／インポート） -->
+          <section class="card settings-section" aria-label="データ管理">
+            <div class="settings-section-header">
+              <h2>データ管理（バックアップ・移行）</h2>
+              <p class="helper-text">
+                ブラウザのデータ削除に備え、定期的にJSONバックアップを出力することを推奨します（カテゴリ配色もJSONに含まれます）。
+              </p>
+            </div>
+
+            <div class="data-mgmt-block">
+              <h3>エクスポート</h3>
+              <div class="data-mgmt-actions">
+                <button type="button" id="btn-export-json" class="btn btn-primary">全データをJSONでエクスポート</button>
+                <button type="button" id="btn-export-csv" class="btn">素材一覧をCSVでエクスポート（Excel対応）</button>
+              </div>
+            </div>
+
+            <div class="data-mgmt-block">
+              <h3>インポート（JSON形式）</h3>
+              <p class="helper-text">
+                既存データと同一IDの素材および同一カテゴリの配色は上書きし、重複しない既存データはそのまま保持します。
+              </p>
+              <div class="import-options">
+                <label class="toggle-label">
+                  <input type="checkbox" id="import-restore-active">
+                  使用素材リストも復元する
+                </label>
+                <label class="toggle-label">
+                  <input type="checkbox" id="import-restore-histories">
+                  出力履歴も復元する
+                </label>
+              </div>
+              <div class="import-file-row">
+                <input type="file" id="import-json-file" accept=".json,application/json">
+                <button type="button" id="btn-import-json" class="btn btn-primary">JSONをインポート</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+      </div>
+    </main>
+
+    <!-- ======================================================================
+         右ペイン：使用素材リスト・IDリアルタイム出力
+         ====================================================================== -->
+    <aside class="pane pane-right" aria-label="使用素材リスト">
+      <div class="pane-header right-header">
+        <h2 id="active-list-title">使用素材リスト（0件）</h2>
+      </div>
+
+      <div id="active-list" class="active-list">
+        <!-- app.js により動的描画 -->
+      </div>
+
+      <div class="output-area">
+        <div class="output-header-row">
+          <label for="output-ids" class="output-label">
+            ID出力（半角スペース区切り）
+          </label>
+          <button type="button" id="btn-clear-active-list" class="btn btn-sm btn-danger">一括クリア</button>
+        </div>
+        <textarea id="output-ids" readonly placeholder="使用素材リストに素材を追加するとIDが出力されます"></textarea>
+        <button type="button" id="btn-copy-ids" class="btn btn-primary">IDをコピー</button>
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- トースト通知コンテナ -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
