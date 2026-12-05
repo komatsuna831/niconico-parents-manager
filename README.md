@@ -51,12 +51,12 @@
 ## ファイル構成
 ```text
 niconico-parents-manager/
-├── index.html               # 3ペインレイアウトおよび各ビューの構造定義
-├── style.css                # CSSカスタムプロパティによるテーマ・配色管理
-├── app.js                   # アプリケーションロジック全般（Vanilla JS）
-├── favicon.svg              # ファビコン
-├── README.md                # 本ドキュメント
-└── LICENSE                  # MITライセンス
+├── index.html
+├── style.css
+├── app.js
+├── favicon.png
+├── README.md
+└── LICENSE
 ```
 
 ## 免責事項
